@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quran-app-v2.83';
+const CACHE_NAME = 'quran-app-v2.84';
 
 // كود التطبيق: يتغيّر مع كل تحديث ⇒ الشبكة أولاً حتى يصل الجديد فوراً
 // ✅ exam.html (الاختبار الإلكتروني): مخزَّنةٌ مع الصفحات كي تفتح بلا شبكة بعد
@@ -36,12 +36,12 @@ const SHELL_FILES = ['index.html', 'login.html', 'exam.html', 'exam_cq.js', 'app
                      'course_roles.js', 'course_extras.js', 'mushaf.js', 'inbox.js', 'push_fcm.js', 'appearance.js', 'help.js',
                      'account.js', 'claims.js', 'schedule.js', 'harvest.js', 'ontime.js', 'adm_record.js', 'welcome.js',
                      'teacher_day.js', 'status_req.js', 'share_card.js', 'partial_days.js', 'row_entry.js',
-                     'reports.js', 'exams_done.js', 'adhkar.js', 'insight_share.js', 'app.css', 'safwa.css', 'shell.css', 'dark.css'];
+                     'reports.js', 'exams_done.js', 'adhkar.js', 'insight_share.js', 'old_site_gate.js', 'app.css', 'safwa.css', 'shell.css', 'dark.css'];
 const SHELL = ['./', './index.html', './login.html', './exam.html', './exam_cq.js', './app.css', './safwa.css', './shell.css', './dark.css', './app.js', './api.js',
                './courses.js', './course_roles.js', './course_extras.js', './mushaf.js', './inbox.js', './push_fcm.js',
                './appearance.js', './help.js', './account.js', './claims.js', './schedule.js', './harvest.js', './ontime.js', './adm_record.js', './welcome.js',
                './teacher_day.js', './status_req.js', './share_card.js', './partial_days.js', './row_entry.js',
-               './reports.js', './exams_done.js', './adhkar.js', './insight_share.js'];
+               './reports.js', './exams_done.js', './adhkar.js', './insight_share.js', './old_site_gate.js'];
 
 // ثابت لا يتغيّر عملياً ⇒ الكاش أولاً (أسرع وأخفّ على الشبكة)
 // Font Awesome محلي وضروري: بدونه تتحوّل كل الأيقونات إلى مربّعات دون اتصال.

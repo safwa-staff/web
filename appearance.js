@@ -48,7 +48,7 @@
                primary: '#8fe0c0', primaryDark: '#cff3e4', wash: '#1f5e4d', line2: '#2b5f51',
                hue: 162 } },
     { id: 'safa', label: 'الصفا', p: '#2a5fa0', d: '#1e4a82', w: '#e8eff8', l: '#c6d6ec',
-      page: '#f7f4ec', gold: '#c29a45' },
+      page: '#f7f4ec', gold: '#c29a45', edge: '#ece6d8' },   // edge = Safa.cardEdge (12-11)
     { id: 'safa_night', label: 'الصفا ليليّ', p: '#2a5fa0', d: '#1e4a82', w: '#e8eff8', l: '#c6d6ec',
       page: '#f7f4ec', gold: '#c29a45', alwaysDark: true,
       night: { page: '#0f1e33', surface: '#162a48', raised: '#1a3050', line: '#2c4469',
@@ -160,7 +160,8 @@
   // ولذا تُمحى كلّها أوّلًا ثم يُكتب ما يخصّ الوضع الحاليّ وحده.
   var SURFACE_KEYS = ['--page', '--gold', '--gold-soft', '--gold-line', '--ink-fill',
     '--dk-page', '--dk-surface', '--dk-raised', '--dk-line', '--dk-text', '--dk-muted',
-    '--dk-field', '--dk-field-line', '--dk-field-focus', '--dk-bar', 'background-color'];
+    '--dk-field', '--dk-field-line', '--dk-field-focus', '--dk-bar', 'background-color',
+    '--line-soft'];
 
   function setSurfaces(root, p, dark) {
     SURFACE_KEYS.forEach(function (k) { root.style.removeProperty(k); });
@@ -184,6 +185,8 @@
     } else if (!dark) {
       if (p.page) root.style.setProperty('--page', p.page);
       if (p.gold) root.style.setProperty('--gold', p.gold);
+      // 🗂 حدّ البطاقات البيضاء دافئٌ على العاجيّ لا رماديٌّ بارد (الصفا)
+      if (p.edge) root.style.setProperty('--line-soft', p.edge);
     }
   }
 
