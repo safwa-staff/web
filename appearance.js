@@ -55,8 +55,64 @@
                text: '#e8eef6', muted: '#b3c2d6', field: '#132540', inkFill: '#0a1626',
                gold: '#d4af5a', goldSoft: '#4a3b17', goldLine: '#8a7034',
                primary: '#8db4e6', primaryDark: '#d6e6fa', wash: '#1f3f6a', line2: '#2c4469',
-               hue: 215 } }
+               hue: 215 } },
+    // 🕌 (2026-12-18) الهاشمية — نظير Hashemite في app_appearance.dart: كحليّ الشعار
+    //   #0f3460 وذهبيّه #e0b645 على عاجيّ منشور الإطلاق. orgGated: لا تُعرض إلا
+    //   لمن مظهرُ مؤسسته هي (org_theme في org/welcome) أو لمن عليها الآن.
+    //   supersedes: من يتبدّل إليها مرّةً حين تصير مظهر مؤسسته (adoptOrgTheme).
+    { id: 'hashemite', label: 'الهاشمية', p: '#0f3460', d: '#0a2546', w: '#e9eef5', l: '#c8d4e6',
+      page: '#f6f3eb', gold: '#e0b645', edge: '#eae3d2',
+      orgGated: true, supersedes: ['default', 'safa', 'safa_night'] },
+    { id: 'hashemite_night', label: 'الهاشمية ليليّ', p: '#0f3460', d: '#0a2546', w: '#e9eef5', l: '#c8d4e6',
+      page: '#f6f3eb', gold: '#e0b645', alwaysDark: true,
+      orgGated: true, supersedes: ['default', 'safa', 'safa_night'],
+      night: { page: '#0b1a2e', surface: '#142844', raised: '#182e4c', line: '#2a4266',
+               text: '#e8eef6', muted: '#b3c2d6', field: '#11233d', inkFill: '#07111f',
+               gold: '#e0b645', goldSoft: '#4a3b14', goldLine: '#8a7034',
+               primary: '#93b6e3', primaryDark: '#d6e6fa', wash: '#1d3d68', line2: '#2a4266',
+               hue: 213 } }
   ];
+
+  function family(id) { return String(id || '').replace(/_night$/, ''); }
+
+  // 🎨 مظهر مؤسسة المستخدم كما وصل في org/welcome (welcome.js ⇒ setOrgTheme)
+  var orgTheme = null;
+
+  /** الثيمات الظاهرة في لوحة المظهر — نظير AppAppearance.pickable */
+  function pickable() {
+    var cur = curPreset().id;
+    return PRESETS.filter(function (p) {
+      return !p.orgGated || family(p.id) === orgTheme || p.id === cur;
+    });
+  }
+
+  /** نظير AppAppearance.orgThemeTarget: إلى أيّ ثيمٍ يتبدّل (null ⇒ يبقى) */
+  function orgThemeTarget(current, mode, theme) {
+    if (!theme) return null;
+    var day = find(PRESETS, theme);
+    if (!day) return null;
+    current = current || 'default';
+    var cur = find(PRESETS, current);
+    if (cur && family(cur.id) === family(day.id)) return null;
+    if ((day.supersedes || ['default']).indexOf(current) === -1) return null;
+    var night = find(PRESETS, day.id + '_night');
+    var wantNight = !!(cur && cur.alwaysDark) || mode === 'dark';
+    return wantNight && night ? night.id : day.id;
+  }
+
+  /** مظهر المؤسسة وصل: يُحفظ للّوحة، والحيّ منه (live) يُبدِّل المستخدم مرّةً
+   *  لكل مظهر إن كان على الأصليّ أو هويةٍ سابقة — ثم يُرفع إلى حسابه. */
+  function setOrgTheme(theme, live) {
+    theme = theme ? String(theme).trim() : null;
+    if (theme !== orgTheme) { orgTheme = theme; render(); }
+    if (!live || !theme) return;
+    var user = currentUser();
+    if (!user) return;
+    var key = 'qmc_org_theme:' + user;
+    try { if (localStorage.getItem(key) === theme) return; localStorage.setItem(key, theme); } catch (_) { return; }
+    var target = orgThemeTarget(state.theme, state.mode, theme);
+    if (target) set('theme', target);
+  }
   var MODES = [
     { id: 'light',  label: 'نهاريّ',     icon: 'fa-sun' },
     { id: 'dark',   label: 'ليليّ',      icon: 'fa-moon' },
@@ -579,7 +635,7 @@
     var h = '';
     h += '<div class="ap-label">لون التطبيق</div>';
     h += '<p class="ap-hint">يتغيّر لون الأزرار والعناوين. ألوان النتائج تبقى كما هي.</p><div class="ap-row">';
-    PRESETS.forEach(function (p) {
+    pickable().forEach(function (p) {
       h += chip('ap-sw', p.id === curTheme, 'data-k="theme" data-v="' + p.id + '"',
         // الليليّ الدائم يُرى بأرضيته هو، والشريط الذهبيّ الصغير تمييزه
         '<i><b style="background:' + p.p + '"></b><b style="background:' +
@@ -618,5 +674,7 @@
   apply();
 
   window.QmcAppearance = { apply: apply, render: render, fromServer: fromServer, set: set,
-                           lightClone: lightClone, isDark: isDark };
+                           lightClone: lightClone, isDark: isDark, setOrgTheme: setOrgTheme,
+                           // للفحص: نفس قرار Dart
+                           _orgThemeTarget: orgThemeTarget, _pickable: pickable };
 })();

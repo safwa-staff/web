@@ -691,8 +691,20 @@
       quote_mode: s(j.quote_mode) || 'BOTH',
       custom: j.custom === 'Y',
       motto_def: s(j.motto_def) || DEF_MOTTO,
-      src_def: s(j.src_def) || DEF_SRC
+      src_def: s(j.src_def) || DEF_SRC,
+      // 🎨⏳ (2026-12-18) مظهر المؤسسة وعدّاد مناسبتها — نظير WelcomeSettings
+      org_theme: s(j.org_theme),
+      countdown: parseCountdown(j.countdown)
     };
+  }
+
+  /* ⏳ العدّاد: {at ISO-UTC, title, line, body} — ناقصٌ ⇒ لا عدّاد (OrgCountdown.fromJson) */
+  function parseCountdown(c) {
+    if (!c || typeof c !== 'object') return null;
+    var at = Date.parse(s(c.at) || '');
+    var title = s(c.title);
+    if (isNaN(at) || !title) return null;
+    return { at: new Date(at).toISOString(), title: title, line: s(c.line) || '', body: s(c.body) || '' };
   }
   function welcomeNow() {
     return state.welcome || {
@@ -707,6 +719,10 @@
     if (u === state.user) return u;
     state.user = u;
     state.welcome = lsGet('welcome:' + u);
+    // المحفوظ للّوحة وحدها (يُظهر ثيم هويّة مؤسسته) — التبديل من ردٍّ حيّ فقط
+    if (window.QmcAppearance && QmcAppearance.setOrgTheme) {
+      try { QmcAppearance.setOrgTheme(state.welcome && state.welcome.org_theme, false); } catch (_) {}
+    }
     state.brand = lsGet('org_brand:' + u);
     state.agenda = lsGet('agenda_glance:' + u);
     state.insights = lsGet('insights:' + u);
@@ -745,6 +761,10 @@
     state.welcome = parseWelcome(d);
     state.canEdit = d.can_edit === 'Y';
     lsSet('welcome:' + state.user, state.welcome);
+    // 🎨 مظهر المؤسسة: يتبدّل إليه مرّةً من كان على الأصليّ أو هويةٍ سابقة
+    if (window.QmcAppearance && QmcAppearance.setOrgTheme) {
+      try { QmcAppearance.setOrgTheme(state.welcome.org_theme, true); } catch (_) {}
+    }
   }
 
   async function fetchBrand() {
@@ -1117,6 +1137,160 @@
     var t = document.getElementById('homeTab');
     return !!(t && t.classList.contains('active'));
   }
+
+  /* ── ⏳ عدّاد مناسبة المؤسسة (2026-12-18) — نظير lib/widgets/org_countdown_card.dart ──
+   * الأيام بالتقويم بساعة الجهاز، وآخر 24 ساعة ساعاتٌ ودقائق، وآخر ساعة دقائق
+   * وثوانٍ، وتختفي البطاقة عند اللحظة ثم يُجلب إعداد المؤسسة وشعارها. ألوانها
+   * من منشور الإطلاق (عاجيٌّ وذهبيّ وقبّةٌ داكنة) في كل ثيم. */
+  var CD_WEEKDAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  var CD_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
+    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  function cdTwo(v) { return (v < 10 ? '0' : '') + v; }
+  function cdDaysUnit(n) {
+    var r = n % 100;
+    return n === 1 ? 'يوم' : n === 2 ? 'يومان' : (r >= 3 && r <= 10) ? 'أيام' : 'يومًا';
+  }
+  function cdHours(h) { return h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h <= 10 ? h + ' ساعات' : h + ' ساعة'; }
+  function cdMinutes(m) { return m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m <= 10 ? m + ' دقائق' : m + ' دقيقة'; }
+  function cdCalendarDays(now, at) {
+    var a = Date.UTC(at.getFullYear(), at.getMonth(), at.getDate());
+    var n = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+    return Math.round((a - n) / 86400000);
+  }
+  /* {big, unit, phrase, seconds} أو null حين تبلغ اللحظة */
+  function countdownFace(now, at) {
+    var left = at.getTime() - now.getTime();
+    if (left <= 0) return null;
+    if (left < 3600000) {
+      var m = Math.floor(left / 60000), sec = Math.floor(left / 1000) % 60;
+      return { big: cdTwo(m) + ':' + cdTwo(sec), unit: 'دقيقة : ثانية',
+               phrase: m === 0 ? 'بعد لحظات' : 'بعد ' + cdMinutes(m + (sec > 0 ? 1 : 0)), seconds: true };
+    }
+    if (left < 86400000) {
+      var h = Math.floor(left / 3600000), mm = Math.floor(left / 60000) % 60;
+      return { big: cdTwo(h) + ':' + cdTwo(mm), unit: 'ساعة : دقيقة',
+               phrase: 'بعد ' + cdHours(h) + (mm ? ' و' + cdMinutes(mm) : '') };
+    }
+    var d = cdCalendarDays(now, at);
+    if (d <= 1) return { big: '1', unit: 'يوم', phrase: 'غدًا' };
+    if (d === 2) return { big: '2', unit: 'يومان', phrase: 'بعد يومين' };
+    return { big: String(d), unit: cdDaysUnit(d), phrase: 'بعد ' + d + ' ' + cdDaysUnit(d) };
+  }
+  function countdownDate(at) {
+    var day = CD_WEEKDAYS[at.getDay()] + ' ' + at.getDate() + ' ' + CD_MONTHS[at.getMonth()] + ' ' + at.getFullYear();
+    if (!at.getHours() && !at.getMinutes()) return day;
+    var h12 = at.getHours() % 12 || 12;
+    return day + '، ' + h12 + ':' + cdTwo(at.getMinutes()) + ' ' + (at.getHours() < 12 ? 'صباحًا' : 'مساءً');
+  }
+  function ensureCdCss() {
+    if (document.getElementById('whCdCss')) return;
+    var st = document.createElement('style');
+    st.id = 'whCdCss';
+    // مستثنًى من محوّل الليليّ: ألوانه ثابتةٌ مقصودة، والليليّ له قاعدته هنا
+    st.setAttribute('data-no-remap', '');
+    st.textContent =
+      '.wh-cd{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 8px;border-radius:16px;' +
+      'background:linear-gradient(135deg,#fcf9f2,#f3ead6);border:1px solid rgba(224,182,69,.55);' +
+      'cursor:default;text-align:start;width:100%;box-sizing:border-box;font:inherit;color:#2b2110}' +
+      '.wh-cd.more{cursor:pointer}' +
+      '.wh-cd-dome{position:relative;flex:0 0 62px;width:62px;height:74px}' +
+      '.wh-cd-dome svg{position:absolute;inset:0;width:100%;height:100%}' +
+      '.wh-cd-num{position:absolute;left:5px;right:5px;top:34%;bottom:0;display:flex;flex-direction:column;' +
+      'align-items:center;justify-content:center;gap:3px}' +
+      '.wh-cd-big{color:#e0b645;font-weight:800;font-size:26px;line-height:1;direction:ltr;' +
+      'font-variant-numeric:tabular-nums}' +
+      '.wh-cd-big.long{font-size:17px}' +
+      '.wh-cd-unit{color:#ead9a8;font-size:10.5px;font-weight:600;line-height:1;white-space:nowrap}' +
+      '.wh-cd-big.long+.wh-cd-unit{font-size:9px}' +
+      '.wh-cd-txt{flex:1;min-width:0}' +
+      '.wh-cd-line{font-size:12.5px;font-weight:600;color:#7d5e12;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.wh-cd-title{font-size:16.5px;font-weight:800;line-height:1.3;margin-top:2px}' +
+      '.wh-cd-sub{font-size:12.5px;line-height:1.35;margin-top:4px;color:rgba(43,33,16,.68)}' +
+      '.wh-cd-chev{color:rgba(125,94,18,.8);font-size:14px}' +
+      'html.qmc-dark .wh-cd{background:var(--dk-surface,#18202b);border-color:rgba(224,182,69,.4);color:var(--dk-text,#e8eef6)}' +
+      'html.qmc-dark .wh-cd-line,html.qmc-dark .wh-cd-chev{color:#e0b645}' +
+      'html.qmc-dark .wh-cd-sub{color:var(--dk-muted,#b3c2d6)}' +
+      '.wh-cd-sheet-line{font-family:"QmcAmiri",serif;font-size:19px;line-height:1.6;text-align:center;color:#7d5e12;margin:12px 0}' +
+      'html.qmc-dark .wh-cd-sheet-line{color:#e0b645}' +
+      '.wh-cd-sheet-body{white-space:pre-wrap;font-size:14.5px;line-height:1.65}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function cdDomeSvg() {
+    // قبّةٌ بصلية على قاعدة وكرةٌ على رأسها (_DomePainter.dome) — 62×74
+    return '<svg viewBox="0 0 62 74" aria-hidden="true"><defs><linearGradient id="whCdG" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#2e271b"/><stop offset="1" stop-color="#0e0c08"/></linearGradient></defs>' +
+      '<path d="M0 74 L0 37 C0 22.2 24.8 19.24 31 7.4 C37.2 19.24 62 22.2 62 37 L62 74 Z" fill="url(#whCdG)" ' +
+      'stroke="rgba(224,182,69,.85)" stroke-width="1.4"/>' +
+      '<circle cx="31" cy="4.07" r="2.8" fill="#e0b645"/></svg>';
+  }
+  function countdownHtml(w) {
+    var c = w && w.countdown;
+    if (!c) return '';
+    var at = new Date(c.at);
+    var f = countdownFace(new Date(), at);
+    if (!f) return '';
+    ensureCdCss();
+    var more = !!c.body;
+    return '<div class="wh-cd qmc-noinvert' + (more ? ' more' : '') + '"' +
+      (more ? ' data-act="cd" role="button" tabindex="0"' : '') +
+      ' aria-label="' + esc(f.phrase + ': ' + c.title) + '">' +
+      '<div class="wh-cd-dome">' + cdDomeSvg() + '<div class="wh-cd-num">' +
+      '<span class="wh-cd-big' + (f.big.length > 2 ? ' long' : '') + '">' + esc(f.big) + '</span>' +
+      '<span class="wh-cd-unit">' + esc(f.unit) + '</span></div></div>' +
+      '<div class="wh-cd-txt">' +
+      (c.line ? '<div class="wh-cd-line">' + esc(c.line) + '</div>' : '') +
+      '<div class="wh-cd-title">' + esc(c.title) + '</div>' +
+      '<div class="wh-cd-sub">' + esc(f.phrase + ' · ' + countdownDate(at)) + '</div></div>' +
+      (more ? '<i class="fas fa-chevron-left wh-cd-chev" aria-hidden="true"></i>' : '') +
+      '</div>';
+  }
+  function openCountdown() {
+    var c = welcomeNow().countdown;
+    if (!c) return;
+    var at = new Date(c.at);
+    var f = countdownFace(new Date(), at);
+    if (!f) return;
+    var body = typeof window.qmcLinkify === 'function' ? qmcLinkify(c.body) : esc(c.body);
+    overlay('whCdSheet',
+      '<h4 class="modal-title">' + esc(c.title) + '</h4>' +
+      '<div class="wh-muted">' + esc(f.phrase + ' · ' + countdownDate(at)) + '</div>' +
+      (c.line ? '<div class="wh-cd-sheet-line">' + esc(c.line) + '</div>' : '') +
+      (c.body ? '<div class="wh-cd-sheet-body">' + body + '</div>' : '') +
+      '<div style="text-align:end;margin-top:12px"><button type="button" class="btn btn-secondary" data-close>إغلاق</button></div>');
+  }
+  /* يُحدَّث وجه البطاقة وحده (لا الصفحة): كل 30 ثانية، وفي آخر ساعة كل ثانية.
+   * بلغت اللحظة ⇒ تختفي، ويُجلب إعداد المؤسسة وشعارها بعد مهمة الخادم. */
+  var cdReachedAt = null;
+  function tickCountdown() {
+    var box = document.getElementById('whCd');
+    var c = welcomeNow().countdown;
+    if (!box || !c || !isActive() || document.hidden) return;
+    var at = new Date(c.at);
+    if (!countdownFace(new Date(), at)) {
+      if (box.innerHTML) {
+        box.innerHTML = '';
+        if (cdReachedAt !== c.at) {
+          cdReachedAt = c.at;
+          [90000, 300000].forEach(function (ms) {
+            setTimeout(function () {
+              state.fetched.welcome = 0;
+              state.fetched.brand = 0;
+              if (isActive()) refreshAll(false);   // الإعداد والشعار وحدهما (fetched = 0)
+            }, ms);
+          });
+        }
+      }
+      return;
+    }
+    box.innerHTML = countdownHtml(welcomeNow());
+  }
+  setInterval(function () {
+    var c = welcomeNow().countdown;
+    var f = c ? countdownFace(new Date(), new Date(c.at)) : null;
+    // خارج آخر ساعة يكفي كل 30 ثانية (العدّاد بالدقيقة)
+    if (f && !f.seconds && new Date().getSeconds() % 30 !== 0) return;
+    if (c) tickCountdown();
+  }, 1000);
 
   function heroHtml(role, w) {
     var now = state.now;
@@ -1744,6 +1918,8 @@
     var role = roleOf();
     r.innerHTML = '<div class="wh">' +
       heroHtml(role, w) +
+      // ⏳ عدّاد مناسبة المؤسسة (2026-12-18: إطلاق هوية الهاشمية)
+      '<div id="whCd">' + countdownHtml(w) + '</div>' +
       occasionHtml(w) +
       adhkarHtml() +
       inviteHtml() +
@@ -1775,6 +1951,7 @@
     }
     var act = el.dataset.act;
     if (act === 'edit') { e.stopPropagation(); openSettingsDialog(); }
+    else if (act === 'cd') openCountdown();
     else if (act === 'agenda') openAgendaList();
     else if (act === 'tab') goTab(el.dataset.tab);
     else if (act === 'addstu') openAdd(Number(el.dataset.circle));
@@ -2004,7 +2181,10 @@
     _messageFor: messageFor,
     _firstNameOf: firstNameOf,
     _circleLineFor: circleLineFor,
-    _occasionOf: occasionOf
+    _occasionOf: occasionOf,
+    _countdownFace: countdownFace,
+    _countdownDate: countdownDate,
+    _parseCountdown: parseCountdown
   };
 
   if (document.readyState === 'loading') {
