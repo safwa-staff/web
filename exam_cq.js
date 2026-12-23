@@ -9,8 +9,9 @@
    · الاختبار موعدٌ يفتحه المشرف — المبدأ نفسه في اختبار المفردات: ساعة
      الجهاز للعرض، والإجابة «في الوقت» إن **وصلت** السيرفر قبل المهلة.
      والإجابات في localStorage وطابورٌ يُعاد (5 ثم 15 ثم 45 ثانية).
-   · الدرجة تظهر **بعد انتهاء الموعد**، والإجابات الصحيحة لا تظهر أبدًا
-     (أسئلة النماذج تتكرّر بين الدورات).
+   · الدرجة تظهر **بعد انتهاء الموعد**، والإجابات الصحيحة لا تظهر (أسئلة
+     النماذج تتكرّر بين الدورات) — إلا مؤسسةً اختارت إظهار أخطاء الرسميّ
+     (2026-12-23): الخاطئ وحده، بعد انتهاء الموعد (x.can_review).
    · ثلاثة أنواع: اختيار من متعدّد (MCQ) · صح وخطأ (TF) · توصيل (MATCH).
      جواب التوصيل «عنصر:موضع» — القرائن تُعرَّف بموضعها في ترتيبٍ مخلوط
      لا برقم صفّها (رقمُ صفّها رقمُ عنصرها، فكان يكشف الجواب).
@@ -221,6 +222,7 @@ window.CQ = (function () {
   }
 
   // 🧪 مراجعة محاولةٍ تجريبيّة — صفحة تصحيح التدريب نفسها
+  // (2026-12-23) والرسميّ لمن تُظهر مؤسسته الأخطاء: الخادم يرسل الخاطئ وحده (wrong_only)
   async function reviewTrial(c, x) {
     var k = K();
     k.stopList();
@@ -234,7 +236,11 @@ window.CQ = (function () {
       return back("تعذّر الاتصال — حاولي بعد قليل.");
     }
     if (!r.data || r.data.status !== "success") return back(k.msgOf(r));
-    viewReview(r.data, { title: stageName(x) + " — تجريبي", course: c });
+    viewReview(r.data, {
+      title: stageName(x) + (x.is_trial === "Y" ? " — تجريبي" : ""),
+      course: c,
+      wrongOnly: r.data.wrong_only === "Y"
+    });
   }
 
   function examRow(x, ci, xi) {
@@ -254,6 +260,8 @@ window.CQ = (function () {
         action += t >= we
           ? '<button class="btn2" data-cq-r="' + ci + ":" + xi + '">مراجعة إجاباتي</button>'
           : '<span class="slot-note">مراجعة الإجابات الصحيحة بعد انتهاء الموعد</span>';
+      } else if (x.can_review === "Y") {
+        action += '<button class="btn2" data-cq-r="' + ci + ":" + xi + '">مراجعة أخطائي</button>';
       }
     } else if (x.done_other === "Y") {
       tag = '<span class="tag gone">اختُبر</span>';
@@ -567,6 +575,7 @@ window.CQ = (function () {
 
   // التصحيح: صفحةٌ واحدة تُمرّر — الصواب والخطأ والشرح
   // opt (🧪 مراجعة التجريبيّ): {title} — بلا «تدريبٌ آخر»
+  // opt.wrongOnly: البنود هي الخاطئة وحدها ⇒ رقم السؤال كما كان في الاختبار
   function viewReview(d, opt) {
     var k = K();
     var p = Number(d.score_pct || 0);
@@ -575,11 +584,17 @@ window.CQ = (function () {
                '<div class="big">' + (p >= 90 ? "🌟" : (p >= 70 ? "👍" : "📘")) + "</div>" +
                '<p style="font-size:22px;margin:0"><b>' + pct(d.score_pct) + "</b></p>" +
                '<p class="mute">' + d.score_raw + " من " + d.score_max + " · " + esc(title) + "</p></div>";
+    if (opt && opt.wrongOnly) {
+      html += '<div class="card mute">' + ((d.items || []).length
+        ? "الأسئلة التي فيها خطأ، مع الصواب. ما أُجيب صحيحًا لا يظهر هنا."
+        : "لا أخطاء في هذا الاختبار 🌟") + "</div>";
+    }
     (d.items || []).forEach(function (it, i) {
       var full = Number(it.earned || 0) >= Number(it.points || 0) - 0.001;
       var part = !full && Number(it.earned || 0) > 0;
       var a = decode(it, it.answer);
-      html += '<div class="card"><div class="qhead"><span class="qnum">السؤال ' + (i + 1) + "</span>" +
+      html += '<div class="card"><div class="qhead"><span class="qnum">السؤال ' +
+              (opt && opt.wrongOnly ? it.item_no : i + 1) + "</span>" +
               '<span class="tag ' + (full ? "ok" : "no") + '">' +
               (full ? "✓ صحيحة" : (part ? "جزئيًّا " + it.earned + " من " + it.points : "✗ خاطئة")) +
               "</span></div>" + '<div class="q">' + esc(it.prompt_ar) + "</div>" + imgHtml(it);
