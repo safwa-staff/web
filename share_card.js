@@ -83,6 +83,11 @@
   }
   /* «الشعراء *(123–192)*» أو «الصافات *(127)* ← ص *(16)*» — أرقامٌ غامقة بين قوسين */
   function rangeText(r) {
+    if (r.skipMiddle === 'Y' && typeof ayahPieces === 'function') {
+      return ayahPieces(r.fromRange, r.toRange).map(function (p) {
+        return rangeText({ fromRange: p[0], toRange: p[1] });
+      }).join(' + ');
+    }
     var f = ayah(r.fromRange), t = ayah(r.toRange);
     if (!f || !t) return '';
     if (f.sura === t.sura) return f.aya === t.aya ? f.sura + ' *(' + f.aya + ')*' : f.sura + ' *(' + f.aya + '–' + t.aya + ')*';

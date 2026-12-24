@@ -1,4 +1,4 @@
-﻿// استدعاء ملف Service Worker للعمل أوفلاين
+// استدعاء ملف Service Worker للعمل أوفلاين
 // --- 1. تسجيل الـ Service Worker وإدارة التحديثات ---
 
 // معالج تغيير حالة الاتصال (Online/Offline)
@@ -1625,7 +1625,7 @@ async function tasmeeCheck(student, fromId, toId, date, skipTag) {
         const d = await r.json().catch(() => null);
         if (d && d.status === 'success') {
             return { raw: Number(d.raw) || 0, fresh: Number(d.fresh) || 0,
-                     recent: Array.isArray(d.recent) ? d.recent : [] };
+                     recent: Array.isArray(d.recent) ? d.recent : [], mid: Number(d.mid) || 0 };
         }
     } catch (_) {}
     return null;
@@ -1636,13 +1636,89 @@ function tasmeePagesText(v) {
     return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
+/* 📖 «هل سمّع ما بينهما؟» — تسميعٌ من الخلف وبين طرفيه من غير المسمَّع هذا القدر
+   فأكثر (kTasmeeAskMidPages في Flutter). بلا اتصال لا يُعرف ⇒ لا سؤال. */
+var TASMEE_ASK_MID_PAGES = 5;
+
+function suraOfAyah(id) {
+    const R = (typeof AYAH_REVERSE !== 'undefined') ? AYAH_REVERSE : {};
+    const m = /^سورة\s+(.+?)\s+آية\s+\d+/.exec(R[id] || '');
+    return m ? m[1].trim() : '';
+}
+
+/* مقطعا «الطرفان فقط»: من fromId إلى آخر سورته، ومن أوّل سورة toId إليها */
+function ayahPieces(fromId, toId) {
+    let end = Number(fromId), start = Number(toId);
+    const fs = suraOfAyah(end), ts = suraOfAyah(start);
+    if (!fs || !ts || fs === ts || start > end) return [[Number(fromId), Number(toId)]];
+    while (suraOfAyah(end + 1) === fs) end++;
+    while (start > 1 && suraOfAyah(start - 1) === ts) start--;
+    return [[Number(fromId), end], [start, Number(toId)]];
+}
+
+/* نافذةٌ بخيارين ورجوع، بلا خيارٍ محدَّد مسبقًا — يعيد 'N' أو 'Y' أو null */
+function askMiddle(fromId, toId, mid) {
+    const p = ayahPieces(fromId, toId);
+    if (p.length < 2) return Promise.resolve('');
+    const from = suraOfAyah(fromId), to = suraOfAyah(toId);
+    const first = suraOfAyah(lastAyahOfSura(toId) + 1);
+    const last = suraOfAyah(firstAyahOfSura(fromId) - 1);
+    const between = first === last ? first : first + ' إلى ' + last;
+    return new Promise(resolve => {
+        const o = document.createElement('div');
+        o.className = 'modal-overlay';
+        o.style.display = 'flex';
+        o.innerHTML = '<div class="modal-box"><div class="modal-icon">❓</div>' +
+            '<h4 class="modal-title">هل سمّع ما بينهما؟</h4>' +
+            '<div class="modal-message"></div>' +
+            '<div class="modal-actions" style="flex-direction:column">' +
+            '<button type="button" class="modal-btn modal-cancel" data-v="N"></button>' +
+            '<button type="button" class="modal-btn modal-cancel" data-v="Y"></button>' +
+            '<button type="button" class="modal-btn" data-v="">رجوع للتعديل</button></div></div>';
+        const msg = o.querySelector('.modal-message');
+        msg.style.whiteSpace = 'pre-line';
+        msg.textContent = tasmeeRangeText(fromId, toId) + '\n\nبين ' + from + ' و' + to +
+            ' سورٌ لم تُسجَّل له من قبل: ' + between + ' (نحو ' + tasmeePagesText(mid) + ' صفحة).';
+        o.querySelector('[data-v="N"]').textContent = 'نعم، سمّع كل ما بينهما';
+        o.querySelector('[data-v="Y"]').textContent = 'لا، ' + from + ' و' + to + ' فقط';
+        o.addEventListener('click', e => {
+            const b = e.target.closest('button');
+            if (!b && e.target !== o) return;
+            o.remove();
+            resolve(b && b.dataset.v ? b.dataset.v : null);
+        });
+        document.body.appendChild(o);
+    });
+}
+
+function firstAyahOfSura(id) {
+    let i = Number(id);
+    while (i > 1 && suraOfAyah(i - 1) === suraOfAyah(id)) i--;
+    return i;
+}
+
+function lastAyahOfSura(id) {
+    let i = Number(id);
+    while (suraOfAyah(i + 1) === suraOfAyah(id)) i++;
+    return i;
+}
+
 /* pages: المقدار على الجهاز (calculateExactProgress / amountOf) — احتياطٌ بلا اتصال.
-   يعيد true للحفظ تسميعًا، false للرجوع. */
-async function tasmeeGuard(pages, fromId, toId, student, date, skipTag) {
+   يعيد {skip: 'Y'|'N'|''} للحفظ تسميعًا، و null للرجوع. */
+async function tasmeeGuard(pages, fromId, toId, student, date, skipTag, endsOnly) {
     const c = (student && fromId && toId)
         ? await tasmeeCheck(student, fromId, toId, date, skipTag) : null;
-    const raw = c ? c.raw : (Number(pages) || 0);
-    const fresh = c ? c.fresh : raw;
+    let raw = c ? c.raw : (Number(pages) || 0);
+    let fresh = c ? c.fresh : raw;
+    let skip = endsOnly ? 'Y' : '';
+    if (!endsOnly && c && c.mid >= TASMEE_ASK_MID_PAGES) {
+        skip = await askMiddle(fromId, toId, c.mid);
+        if (skip === null) return null;
+    }
+    if (skip === 'Y' && c) {
+        raw = Math.max(0, raw - c.mid);
+        fresh = Math.max(0, fresh - c.mid);
+    }
     const covered = Math.max(0, raw - fresh);
     if (c && covered >= TASMEE_COVERED_PAGES && covered > raw / 2) {
         const all = fresh < 0.1;
@@ -1652,7 +1728,7 @@ async function tasmeeGuard(pages, fromId, toId, student, date, skipTag) {
             return '• ' + tasmeeRangeText(x.from, x.to) +
                    (d.length === 3 ? ' · ' + d[2] + '-' + d[1] + '-' + d[0] : '');
         }).join('\n');
-        return !!(await showConfirm({
+        return (await showConfirm({
             title: all ? 'هذه الآيات سُمّعت من قبل' : 'أكثر هذه الآيات سُمّع من قبل',
             message: (range ? range + '\n' : '') +
                      (all ? 'سُمّعت كلّها' : 'سُمّع منها نحو ' + tasmeePagesText(covered) +
@@ -1664,9 +1740,9 @@ async function tasmeeGuard(pages, fromId, toId, student, date, skipTag) {
             confirmText: 'هو تسميع، احفظ',
             cancelText: 'رجوع للتعديل',
             icon: '📖',
-        }));
+        })) ? { skip: skip } : null;
     }
-    return confirmBigTasmee(fresh, fromId, toId);
+    return (await confirmBigTasmee(fresh, fromId, toId)) ? { skip: skip } : null;
 }
 
 /* pages: الجديد (من tasmeeGuard) */
@@ -1737,8 +1813,16 @@ async function saveActivity() {
 
     // 📏 تسميعٌ بجزءٍ فأكثر في يوم ⇒ يُسأل (كأندرويد وrow_entry)، ولا يُمنع
     //    📖 (12-02) ومعه «سُمّعت من قبل» — tasmeeGuard (الجديد لا الخام)
-    if (type === 1 && !(await tasmeeGuard(prog, fromRange, toRange, student, onlyDate,
-                                           _editingRecordId ? _editingTagNo : 0))) return;
+    let skipMiddle = '';
+    if (type === 1) {
+        const before = _editingRecordId ? await getRecordById(_editingRecordId) : null;
+        const kept = !!(before && before.skipMiddle === 'Y' &&
+            Number(before.fromRange) === fromRange && Number(before.toRange) === toRange);
+        const g = await tasmeeGuard(prog, fromRange, toRange, student, onlyDate,
+                                    _editingRecordId ? _editingTagNo : 0, kept);
+        if (!g) return;
+        skipMiddle = g.skip;
+    }
 
     const record = buildActivityRecord({
         teacher, teacherName, student, type,
@@ -1752,6 +1836,7 @@ async function saveActivity() {
         partFrom  : partFrom || "",
         partTo    : partTo   || "",
         tagNo     : _editingRecordId ? _editingTagNo : 0,
+        skipMiddle: skipMiddle,
     });
 
     if (_editingRecordId) {
@@ -2083,7 +2168,7 @@ async function offerSecondReview(record, first, onSaved) {
         return showAlert({ title: "لا ثالثة", message: "سُجّلت للطالب مراجعتان في هذا اليوم.", icon: "⚠️" });
     }
     const range = (first.fromRange && first.toRange)
-        ? `\n${ayahRangeLabel(first.fromRange, first.toRange, ' — ')}`
+        ? `\n${ayahRangeLabel(first.fromRange, first.toRange, ' — ', first.skipMiddle)}`
         : '';
     const ok = await showConfirm({
         title: "مراجعة ثانية؟",
@@ -2352,7 +2437,7 @@ function formatActivitySummary(r) {
         else if (r.partFrom)        range = `من الجزء ${r.partFrom}`;
     } else {
         // السورة نفسها ⇒ «المطففين (1-9)»، وإلا «من … إلى …»
-        range = ayahRangeLabel(r.fromRange, r.toRange, ' إلى ');
+        range = ayahRangeLabel(r.fromRange, r.toRange, ' إلى ', r.skipMiddle);
         if (range && range.indexOf(' إلى ') !== -1) range = 'من ' + range;
     }
 
@@ -2430,7 +2515,10 @@ function isFemaleStudent(studentId) {
 
 // (11-19، كـFlutter ae04981) أرقام الآيات بين قوسين:
 // «سبأ (23-54)»، «سبأ (23)»، «المرسلات (40) إلى الإنسان (10)» (نظير ayaRangeSentence)
-function ayahRangeSentence(fromId, toId) {
+function ayahRangeSentence(fromId, toId, skipMiddle) {
+    if (skipMiddle === 'Y') {
+        return ayahPieces(fromId, toId).map(p => ayahRangeSentence(p[0], p[1])).join(' + ');
+    }
     const parse = id => {
         const m = /^سورة\s+(.+?)\s+آية\s+(\d+)/.exec(AYAH_REVERSE[id] || '');
         return m ? { s: m[1].trim(), a: m[2] } : null;
@@ -2454,7 +2542,7 @@ function actChipLabel(r) {
         const from = JUZ_NAMES[r.partFrom] || '', to = JUZ_NAMES[r.partTo] || '';
         range = (!to || to === from) ? from : (from ? `${from} إلى ${to}` : to);
     } else if ([1, 2, SECOND_REVIEW_TYPE].indexOf(t) !== -1) {
-        range = ayahRangeSentence(r.fromRange, r.toRange);
+        range = ayahRangeSentence(r.fromRange, r.toRange, r.skipMiddle);
     } else {
         return activityTypeName(t);
     }
@@ -6787,6 +6875,7 @@ async function storeRemoteRecords(storeRec, remoteRecords, idNoToStudentNo) {
             mark:        firstDefined(remote.mark),
             notes:       remote.notes || "",
             tagNo:       Number(remote.tagno || remote.tagNo || 0),
+            skipMiddle:  remote.skipmiddle || remote.skipMiddle || '',
             sortOrder:   Number(remote.sortorder || 999),
             synced:      true
         };
@@ -6885,7 +6974,10 @@ function compactAyahLabel(id) {
 
 // 📖 مدى آيات: السورة نفسها ⇒ تُذكر مرّةً «المطففين (1-9)» (11-18)؛
 // سورتان ⇒ «البقرة (250) - آل عمران (10)» بالفاصل المعطى
-function ayahRangeLabel(fromId, toId, sep = ' - ') {
+function ayahRangeLabel(fromId, toId, sep = ' - ', skipMiddle) {
+    if (skipMiddle === 'Y') {
+        return ayahPieces(fromId, toId).map(p => ayahRangeLabel(p[0], p[1], sep)).join(' + ');
+    }
     const parse = id => {
         const m = /^سورة\s+(.+?)\s+آية\s+(\d+)/.exec(AYAH_REVERSE[id] || '');
         return m ? { s: m[1].trim(), a: m[2] } : null;
@@ -6927,7 +7019,7 @@ function buildReportLine(r) {
         if (from && to) parts.push(from === to ? from : `${from} - ${to}`);
         else if (from)  parts.push(from);
     } else {
-        const range = ayahRangeLabel(r.fromRange, r.toRange);
+        const range = ayahRangeLabel(r.fromRange, r.toRange, ' - ', r.skipMiddle);
         if (range) parts.push(range);
     }
 

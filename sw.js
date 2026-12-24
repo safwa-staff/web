@@ -1,4 +1,4 @@
-const CACHE_NAME = 'quran-app-v2.86';
+const CACHE_NAME = 'quran-app-v2.87';
 
 // كود التطبيق: يتغيّر مع كل تحديث ⇒ الشبكة أولاً حتى يصل الجديد فوراً
 // ✅ exam.html (الاختبار الإلكتروني): مخزَّنةٌ مع الصفحات كي تفتح بلا شبكة بعد
@@ -288,6 +288,7 @@ function buildSaveActivityBody(record) {
     tagno           : record.tagNo ? Number(record.tagNo) : null,
     // 🕓 وقت التسجيل على الجهاز (docs/entry_audit/) — الغائب لا يُرسَل
     client_at       : record.clientAt || undefined,
+    skip_middle     : record.skipMiddle || undefined,
   };
 }
 

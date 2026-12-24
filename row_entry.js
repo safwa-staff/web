@@ -454,8 +454,13 @@
         for (var i = 0; i < st.list.length; i++) {
             var e = st.list[i];
             if (e.type !== TYPE_REC) continue;
-            if (!(await tasmeeGuard(amountOf(e.from, e.to), e.from, e.to, st.student, day,
-                                    st.editing ? st.tagNo : 0))) return;
+            var before = st.editing ? (st.orig || {}) : {};
+            var kept = before.skipMiddle === 'Y' && Number(before.fromRange) === Number(e.from)
+                    && Number(before.toRange) === Number(e.to);
+            var g = await tasmeeGuard(amountOf(e.from, e.to), e.from, e.to, st.student, day,
+                                      st.editing ? st.tagNo : 0, kept);
+            if (!g) return;
+            e.skipMiddle = g.skip;
         }
 
         var who = await getTeacherIdentity();
@@ -475,6 +480,7 @@
                 mark: st.editing && st.orig ? (st.orig.mark || '') : '',
                 notes: String(e.note || '').trim(),
                 tagNo: st.editing ? st.tagNo : 0,
+                skipMiddle: e.type === TYPE_REC ? (e.skipMiddle || '') : '',
             });
         });
 

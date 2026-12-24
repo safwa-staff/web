@@ -181,6 +181,7 @@ window.QMC = (function () {
       tagno           : record.tagNo ? Number(record.tagNo) : null,
       // 🕓 وقت التسجيل على الجهاز (docs/entry_audit/) — الغائب لا يُرسَل
       client_at       : record.clientAt || undefined,
+      skip_middle     : record.skipMiddle || undefined,
     };
   }
 
